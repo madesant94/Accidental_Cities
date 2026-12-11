@@ -18,13 +18,14 @@ def generate():
             raise ValueError("Size must be between 2 and 20")
         weights = {name: 1.0 for name in wfc.tiles}
         trace = []
+        frames = []
         if solver == "backtracking":
-            grid, stats = wfc.generate_with_backtracking(size, weights, seed, max_choices=2000, trace=trace)
+            grid, stats = wfc.generate_with_backtracking(size, weights, seed, max_choices=2000, trace=trace, frames=frames)
         elif solver == "restarts":
-            grid, attempts = wfc.generate_with_restarts(size, weights, seed)
+            grid, attempts = wfc.generate_with_restarts(size, weights, seed, frames=frames)
             stats = {"attempts": attempts}
         elif solver == "basic":
-            grid = wfc.generate_city(size, weights, seed)
+            grid = wfc.generate_city(size, weights, seed, frames=frames)
             stats = {}
         else:
             raise ValueError("Unknown solver")
@@ -32,7 +33,7 @@ def generate():
             raise RuntimeError("Solver returned an invalid city")
         stats.setdefault("status", "solved" if grid is not None else "failed")
         return jsonify(grid=[[next(iter(d)) for d in row] for row in grid] if grid is not None else None,
-                       tiles=wfc.tiles, stats=stats, trace=trace)
+                       tiles=wfc.tiles, stats=stats, trace=trace, frames=frames)
     except (ValueError, TypeError, AttributeError) as exc:
         return jsonify(error=str(exc)), 400
 
