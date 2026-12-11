@@ -173,8 +173,13 @@ def propagate(grid: list[list[set[str]]], start: tuple[int, int],
     # Queue exhausted: no further local reductions are needed.
     return True
 
+def record_frame(frames, grid, phase, cell=None):
+    if frames is not None:
+        frames.append(dict(phase=phase, cell=cell, grid=[[next(iter(d)) if len(d)==1 else None for d in row] for row in grid], counts=[[len(d) for d in row] for row in grid]))
+
+
 def generate_city(size: int, weights: dict[str, float],
-                  seed: int) -> list[list[set[str]]] | None:
+                  seed: int, frames=None) -> list[list[set[str]]] | None:
     # Reject invalid dimensions and weights before starting.
     if size < 1:
         raise ValueError("Grid size must be positive")
@@ -187,6 +192,7 @@ def generate_city(size: int, weights: dict[str, float],
 
     # Every cell starts with all possible tile names.
     grid = initialise_grid(size)
+    record_frame(frames, grid, 'Initialise')
 
     # Precompute the allowed neighbours once per city.
     allowed = build_compatibility()
@@ -203,9 +209,11 @@ def generate_city(size: int, weights: dict[str, float],
 
         # Select WHAT tile to place in this cell.
         collapse(grid, row, col, weights, rng)
+        record_frame(frames, grid, 'Collapse', (row,col))
 
         # Remove incompatible possibilities from neighbouring domains.
         success = propagate(grid, (row, col), allowed)
+        record_frame(frames, grid, 'Propagate' if success else 'Contradiction', (row,col))
 
         # An empty domain means this attempt cannot be completed.
         if not success:
@@ -245,14 +253,14 @@ def validate_city(grid: list[list[set[str]]]) -> bool:
     return True
 
 def generate_with_restarts(size: int, weights: dict[str, float],
-                           seed: int, max_attempts: int = 10):
+                           seed: int, max_attempts: int = 10, frames=None):
     if max_attempts < 1:
         raise ValueError("max_attempts must be positive")
 
     for attempt in range(max_attempts):
         # Every attempt starts from a fresh grid and a different seed.
         attempt_seed = seed + attempt
-        result = generate_city(size, weights, attempt_seed)
+        result = generate_city(size, weights, attempt_seed, frames=frames)
         if result is not None:
             return result, attempt + 1
 
@@ -265,7 +273,7 @@ def copy_grid(grid):
 
 def generate_with_backtracking(size: int, weights: dict[str, float],
                                seed: int, max_choices: int = 10000,
-                               initial_grid=None, trace=None):
+                               initial_grid=None, trace=None, frames=None):
     if size < 1 or max_choices < 1:
         raise ValueError("size and max_choices must be positive")
     for tile in tiles:
@@ -290,6 +298,7 @@ def generate_with_backtracking(size: int, weights: dict[str, float],
                 stats["status"] = "exhausted"
                 return None, stats
 
+    record_frame(frames, grid, 'Initialise')
     stack = []
     parent = 0
     while True:
@@ -323,7 +332,9 @@ def generate_with_backtracking(size: int, weights: dict[str, float],
             # Restore the parent state, then apply only this alternative.
             grid = copy_grid(snapshot)
             grid[r][c] = {selected}
+            record_frame(frames, grid, 'Collapse / restore', (r,c))
             ok = propagate(grid, (r, c), allowed)
+            record_frame(frames, grid, 'Propagate' if ok else 'Contradiction', (r,c))
             node = stats['choices']
             if trace is not None:
                 trace.append(dict(id=node, parent=parent, row=r, col=c, tile=selected, ok=ok))
